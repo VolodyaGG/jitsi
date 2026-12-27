@@ -1,0 +1,122 @@
+---
+- name: Deploy Watch Together to its VPS
+  hosts: watch
+  become: true
+  serial: 1
+  pre_tasks:
+    - name: Validate platform and configuration
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.distribution == 'Ubuntu'
+          - ansible_facts.distribution_version == '24.04'
+          - ansible_facts.architecture == 'x86_64'
+          - watch_domain is match('^[a-z0-9][a-z0-9.-]+[.][a-z]{2,}$')
+          - watch_acme_email is match('^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+[.][A-Za-z]{2,}$')
+          - watch_public_ip is match('^(?:[0-9]{1,3}[.]){3}[0-9]{1,3}$')
+          - watch_edge_image is match('^ghcr[.]io/[a-z0-9_./-]+@sha256:[a-f0-9]{64}$')
+          - watch_telegram_id is match('^[1-9][0-9]+$')
+          - watch_telegram_token is match('^[0-9]+:[A-Za-z0-9_-]+$')
+          - watch_jicofo_password is match('^[A-Za-z0-9_-]{32,}$')
+          - watch_jvb_password is match('^[A-Za-z0-9_-]{32,}$')
+          - watch_presence_token is match('^[A-Za-z0-9_-]{32,}$')
+        fail_msg: Supply the supported VPS and all deployment settings documented in README.md.
+      no_log: true
+
+  roles:
+    - base
+    - firewall
+    - docker
+
+  tasks:
+    - name: Create the application directories
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "{{ item.mode }}"
+      loop:
+        - { path: "{{ watch_root }}", mode: "0755" }
+        - { path: "{{ watch_root }}/releases", mode: "0700" }
+        - { path: "{{ watch_data }}", mode: "0700" }
+
+    - name: Stage and activate this release
+      block:
+        - name: Create a private staging directory
+          ansible.builtin.tempfile:
+            state: directory
+            path: "{{ watch_root }}"
+            prefix: staging.
+          register: watch_stage
+          changed_when: false
+
+        - name: Stage reverse proxy
+          ansible.builtin.include_role:
+            name: edge
+
+        - name: Stage Jitsi configuration
+          ansible.builtin.include_role:
+            name: jitsi
+
+        - name: Stage Telegram bot and dependency lock for rollback
+          ansible.builtin.copy:
+            src: "{{ watch_source }}/control/{{ item }}"
+            dest: "{{ watch_stage.path }}/{{ item }}"
+            owner: root
+            group: root
+            mode: "0644"
+          loop: [bot.py, requirements.lock]
+          changed_when: false
+
+        - name: Install lifecycle controller
+          ansible.builtin.copy:
+            src: "{{ watch_source }}/control/stack.py"
+            dest: /usr/local/sbin/watch-stack
+            owner: root
+            group: root
+            mode: "0755"
+
+        - name: Activate when conferences are empty
+          ansible.builtin.command:
+            argv:
+              - /usr/local/sbin/watch-stack
+              - deploy
+              - "{{ watch_stage.path }}"
+          register: watch_deploy
+          changed_when: watch_deploy.rc == 0 and 'deployed' in watch_deploy.stdout
+          until: watch_deploy.rc != 75
+          retries: 20
+          delay: 30
+
+        - name: Install bot and idle timer
+          ansible.builtin.include_role:
+            name: controller
+
+        - name: Apply systemd unit changes
+          ansible.builtin.meta: flush_handlers
+
+        - name: Verify controller and bot
+          ansible.builtin.command:
+            argv:
+              - /usr/bin/systemctl
+              - is-active
+              - watch-bot.service
+              - watch-idle.timer
+          changed_when: false
+
+        - name: Verify the deployed public HTTPS endpoint
+          ansible.builtin.uri:
+            url: "https://{{ watch_domain }}/_edge/health"
+            return_content: true
+            timeout: 5
+          register: watch_public_health
+          until: watch_public_health.status == 200 and watch_public_health.content == 'ok'
+          retries: 18
+          delay: 10
+      always:
+        - name: Remove temporary private configuration
+          ansible.builtin.file:
+            path: "{{ watch_stage.path }}"
+            state: absent
+          when: watch_stage.path is defined
+          changed_when: false

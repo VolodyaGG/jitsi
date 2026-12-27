@@ -1,0 +1,23 @@
+---
+- name: Open SSH, HTTPS, ACME and WebRTC ports
+  ansible.builtin.command:
+    argv: [/usr/sbin/ufw, allow, "{{ item }}"]
+  loop:
+    - "{{ ansible_port }}/tcp"
+    - 80/tcp
+    - 443/tcp
+    - 10000/udp
+  register: watch_firewall_rule
+  changed_when: "'Rules updated' in watch_firewall_rule.stdout"
+
+- name: Check firewall status
+  ansible.builtin.command:
+    argv: [/usr/sbin/ufw, status]
+  register: watch_firewall
+  changed_when: false
+
+- name: Enable the firewall after allowing SSH
+  ansible.builtin.command:
+    argv: [/usr/sbin/ufw, --force, enable]
+  when: "'Status: inactive' in watch_firewall.stdout"
+  changed_when: true

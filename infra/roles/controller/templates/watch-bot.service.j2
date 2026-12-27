@@ -1,0 +1,21 @@
+[Unit]
+Description=Watch Together Telegram bot
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+User=watchbot
+EnvironmentFile={{ watch_root }}/bot.env
+ExecStart={{ watch_root }}/venv/bin/python {{ watch_root }}/bot.py
+Restart=always
+RestartSec=8
+UMask=0077
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths={{ watch_data }}
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=180M
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=Stop Jitsi after fifteen minutes without participants
+
+[Timer]
+OnBootSec=20s
+OnUnitInactiveSec=15s
+AccuracySec=1s
+Unit=watch-idle.service
+
+[Install]
+WantedBy=timers.target

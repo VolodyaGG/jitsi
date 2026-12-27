@@ -1,0 +1,23 @@
+---
+- name: Install base packages
+  ansible.builtin.apt:
+    name: [ca-certificates, python3-venv, sudo, ufw, unattended-upgrades]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Ensure system journal settings directory exists
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
+    mode: "0755"
+
+- name: Bound host journal disk usage
+  ansible.builtin.copy:
+    dest: /etc/systemd/journald.conf.d/60-watch-capacity.conf
+    mode: "0644"
+    content: |
+      [Journal]
+      SystemMaxUse=192M
+      RuntimeMaxUse=64M
+  notify: Restart journald

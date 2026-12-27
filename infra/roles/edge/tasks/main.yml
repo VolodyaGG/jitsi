@@ -1,0 +1,17 @@
+---
+- name: Prepare persistent ACME directories
+  ansible.builtin.file:
+    path: "{{ watch_data }}/caddy/{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  loop: [data, config]
+
+- name: Stage edge configuration
+  ansible.builtin.copy:
+    src: "{{ watch_source }}/stack/{{ item }}"
+    dest: "{{ watch_stage.path }}/{{ item }}"
+    mode: "0644"
+  loop: [Caddyfile, edge.yml]
+  changed_when: false

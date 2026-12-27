@@ -1,0 +1,10 @@
+**
+!web/
+!web/Dockerfile
+!web/package.json
+!web/package-lock.json
+!web/tsconfig.json
+!web/index.html
+!web/style.css
+!web/src/
+!web/src/**

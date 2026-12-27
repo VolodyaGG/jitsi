@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+*.local.yml
+*.local.yaml
+*.retry
+.venv/
+node_modules/
+web/dist/
+__pycache__/
+.ruff_cache/
+.pytest_cache/

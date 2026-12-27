@@ -1,0 +1,48 @@
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Python, Ansible and Compose
+        run: |
+          python3 -m venv "$RUNNER_TEMP/watch-checks"
+          source "$RUNNER_TEMP/watch-checks/bin/activate"
+          python -m pip install ansible-core==2.19.4 ruff==0.14.6
+          python -m pip install --require-hashes --only-binary=:all: -r control/requirements.lock
+          ruff check control tests
+          python -m unittest discover -s tests -v
+          TELEGRAM_OWNER_ID=100 python -c 'from control.bot import router; assert router'
+          ANSIBLE_CONFIG=infra/ansible.cfg ansible-playbook infra/site.yml --syntax-check
+          ANSIBLE_CONFIG=infra/ansible.cfg ansible-playbook infra/rollback.yml --syntax-check
+          docker compose --env-file stack/.env.example -f stack/jitsi.yml config --quiet
+          docker compose --env-file stack/.env.example -f stack/edge.yml config --quiet
+
+      - name: TypeScript and Watch Together messages
+        working-directory: web
+        run: |
+          npm ci
+          npm test
+
+      - name: Build and verify the edge image
+        run: |
+          docker build --file web/Dockerfile --tag jitsi-watch-edge:ci .
+          docker run --rm --entrypoint caddy \
+            -e WATCH_DOMAIN=meet.example.com -e ACME_EMAIL=ci@example.com \
+            -v "$PWD/stack/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            jitsi-watch-edge:ci validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+      - name: Boot the official Jitsi images and verify signalling readiness
+        run: bash tests/ci-stack.sh

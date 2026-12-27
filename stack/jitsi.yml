@@ -1,0 +1,108 @@
+x-jitsi: &jitsi
+  restart: unless-stopped
+  read_only: true
+  tmpfs:
+    - /run:size=32M,mode=1750,exec
+    - /tmp:size=16M,mode=1777,noexec
+  logging:
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-xmpp: &xmpp
+  XMPP_DOMAIN: meet.jitsi
+  XMPP_AUTH_DOMAIN: auth.meet.jitsi
+  XMPP_MUC_DOMAIN: muc.meet.jitsi
+  XMPP_INTERNAL_MUC_DOMAIN: internal-muc.meet.jitsi
+  XMPP_SERVER: xmpp.meet.jitsi
+
+services:
+  web:
+    <<: *jitsi
+    image: ghcr.io/jitsi/web:${JITSI_VERSION:?required}
+    mem_limit: 256m
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - "${WATCH_DATA:-/var/lib/watch-together}/jitsi/web:/config"
+      - "${WATCH_DATA:-/var/lib/watch-together}/jitsi/web-storage:/storage"
+      - ./jitsi-custom-config.js:/config/custom-config.js:ro
+    environment:
+      <<: *xmpp
+      PUBLIC_URL: https://${WATCH_DOMAIN:?required}
+      DISABLE_HTTPS: "1"
+      DISABLE_DEEP_LINKING: "1"
+      ENABLE_XMPP_WEBSOCKET: "1"
+      ENABLE_P2P: "1"
+      ENABLE_AUTH: "0"
+      ENABLE_BREAKOUT_ROOMS: "0"
+      ENABLE_LOBBY: "0"
+      ENABLE_AUDIO_PROCESSING: "1"
+      ENABLE_NOISY_MIC_DETECTION: "1"
+      ENABLE_PREJOIN_PAGE: "1"
+    depends_on:
+      - prosody
+
+  prosody:
+    <<: *jitsi
+    image: ghcr.io/jitsi/prosody:${JITSI_VERSION:?required}
+    mem_limit: 256m
+    ports:
+      - "127.0.0.1:5280:5280"
+    volumes:
+      - "${WATCH_DATA:-/var/lib/watch-together}/jitsi/prosody:/config"
+      - "${WATCH_DATA:-/var/lib/watch-together}/jitsi/prosody-storage:/var/lib/prosody"
+      - ./prosody:/prosody-plugins-custom:ro
+    environment:
+      <<: *xmpp
+      PUBLIC_URL: https://${WATCH_DOMAIN:?required}
+      ENABLE_AUTH: "0"
+      ENABLE_BREAKOUT_ROOMS: "0"
+      ENABLE_LOBBY: "0"
+      ENABLE_XMPP_WEBSOCKET: "1"
+      XMPP_MUC_MODULES: watch_presence
+      JICOFO_AUTH_PASSWORD: ${JICOFO_AUTH_PASSWORD:?required}
+      JVB_AUTH_PASSWORD: ${JVB_AUTH_PASSWORD:?required}
+      WATCH_PRESENCE_TOKEN: ${WATCH_PRESENCE_TOKEN:?required}
+    networks:
+      default:
+        aliases:
+          - xmpp.meet.jitsi
+
+  jicofo:
+    <<: *jitsi
+    image: ghcr.io/jitsi/jicofo:${JITSI_VERSION:?required}
+    mem_limit: 544m
+    ports:
+      - "127.0.0.1:8888:8888"
+    volumes:
+      - "${WATCH_DATA:-/var/lib/watch-together}/jitsi/jicofo:/config"
+    environment:
+      <<: *xmpp
+      ENABLE_AUTH: "0"
+      JICOFO_ENABLE_REST: "1"
+      JICOFO_ENABLE_HEALTH_CHECKS: "1"
+      JICOFO_MAX_MEMORY: 320m
+      JICOFO_AUTH_PASSWORD: ${JICOFO_AUTH_PASSWORD:?required}
+    depends_on:
+      - prosody
+
+  jvb:
+    <<: *jitsi
+    image: ghcr.io/jitsi/jvb:${JITSI_VERSION:?required}
+    mem_limit: 896m
+    ports:
+      - "10000:10000/udp"
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - "${WATCH_DATA:-/var/lib/watch-together}/jitsi/jvb:/config"
+    environment:
+      <<: *xmpp
+      PUBLIC_URL: https://${WATCH_DOMAIN:?required}
+      JVB_ADVERTISE_IPS: ${JVB_ADVERTISE_IPS:?required}
+      JVB_AUTH_PASSWORD: ${JVB_AUTH_PASSWORD:?required}
+      COLIBRI_REST_ENABLED: "1"
+      VIDEOBRIDGE_MAX_MEMORY: 576m
+    depends_on:
+      - prosody

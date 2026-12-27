@@ -1,0 +1,48 @@
+---
+- name: Create Docker apt keyring directory
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Fetch Docker's apt signing key
+  ansible.builtin.get_url:
+    url: https://download.docker.com/linux/ubuntu/gpg
+    dest: /etc/apt/keyrings/docker.asc
+    mode: "0644"
+
+- name: Configure Docker's signed Ubuntu repository
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/watch-docker.sources
+    mode: "0644"
+    content: |
+      Types: deb
+      URIs: https://download.docker.com/linux/ubuntu
+      Suites: noble
+      Components: stable
+      Architectures: amd64
+      Signed-By: /etc/apt/keyrings/docker.asc
+  register: watch_docker_repo
+
+- name: Refresh apt metadata after adding Docker
+  ansible.builtin.apt:
+    update_cache: true
+  when: watch_docker_repo.changed
+
+- name: Install pinned Docker Engine and Compose versions
+  ansible.builtin.apt:
+    name:
+      - "docker-ce={{ watch_docker_version }}"
+      - "docker-ce-cli={{ watch_docker_version }}"
+      - "containerd.io={{ watch_containerd_version }}"
+      - "docker-compose-plugin={{ watch_compose_version }}"
+    state: present
+    install_recommends: false
+    # The role must not restart a live Docker daemon during package upgrades.
+    policy_rc_d: 101
+
+- name: Enable the Docker service
+  ansible.builtin.systemd_service:
+    name: docker
+    enabled: true
+    state: started
