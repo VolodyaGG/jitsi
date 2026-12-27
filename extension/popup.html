@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Jitsi поверх Gowo</title>
+  <style>
+    :root { color-scheme: dark; font: 14px system-ui, sans-serif; background: #141622; color: #f0f3ff; }
+    body { margin: 0; width: 260px; padding: 14px; display: grid; gap: 9px; }
+    h1 { margin: 0; font-size: 15px; }
+    p { margin: 0; color: #d3d8e8; }
+    select, button { font: inherit; border-radius: 7px; padding: 6px 8px; }
+    button { cursor: pointer; border: 0; background: #a9bbff; color: #141622; font-weight: 600; }
+    button:disabled { opacity: .5; cursor: default; }
+    [hidden] { display: none !important; }
+  </style>
+  <script defer src="popup.js"></script>
+</head>
+<body>
+  <h1>Jitsi поверх Gowo</h1>
+  <label for="meeting" hidden>Вкладка звонка</label>
+  <select id="meeting" hidden></select>
+  <button id="activate" type="button" hidden>Показать участников</button>
+  <p id="status" role="status">Ищем вкладки Jitsi и Gowo…</p>
+</body>
+</html>

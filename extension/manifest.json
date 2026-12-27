@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Jitsi поверх Gowo",
+  "version": "0.1.0",
+  "description": "Прозрачная сетка участников своего звонка поверх Gowo.",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://meet.yaposo.su/*",
+    "https://gowo.io/*", "https://www.gowo.io/*",
+    "https://gowo.tv/*", "https://www.gowo.tv/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup.html" },
+  "content_scripts": [
+    {
+      "matches": ["https://meet.yaposo.su/r/*"],
+      "js": ["peer.js", "meeting.js"]
+    },
+    {
+      "matches": [
+        "https://gowo.io/*", "https://www.gowo.io/*",
+        "https://gowo.tv/*", "https://www.gowo.tv/*"
+      ],
+      "js": ["peer.js", "overlay.js"]
+    }
+  ]
+}
