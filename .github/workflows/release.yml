@@ -78,8 +78,6 @@ jobs:
           WATCH_DOMAIN: ${{ vars.WATCH_DOMAIN }}
           WATCH_PUBLIC_IP: ${{ vars.WATCH_PUBLIC_IP }}
           WATCH_ACME_EMAIL: ${{ vars.WATCH_ACME_EMAIL }}
-          WATCH_TELEGRAM_ID: ${{ secrets.WATCH_TELEGRAM_ID }}
-          WATCH_TELEGRAM_TOKEN: ${{ secrets.WATCH_TELEGRAM_TOKEN }}
           WATCH_JICOFO_PASSWORD: ${{ secrets.WATCH_JICOFO_PASSWORD }}
           WATCH_JVB_PASSWORD: ${{ secrets.WATCH_JVB_PASSWORD }}
           WATCH_PRESENCE_TOKEN: ${{ secrets.WATCH_PRESENCE_TOKEN }}

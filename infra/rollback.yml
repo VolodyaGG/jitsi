@@ -14,15 +14,6 @@
       retries: 20
       delay: 30
 
-    - name: Restore Telegram bot and dependencies from the previous release
-      ansible.builtin.include_role:
-        name: controller
-      vars:
-        watch_restore_controller: true
-
-    - name: Apply systemd unit changes
-      ansible.builtin.meta: flush_handlers
-
     - name: Verify public HTTPS after rollback
       ansible.builtin.uri:
         url: "https://{{ watch_domain }}/_edge/health"

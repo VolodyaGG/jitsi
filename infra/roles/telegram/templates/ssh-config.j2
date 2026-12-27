@@ -1,0 +1,13 @@
+Host watch-jitsi
+    HostName {{ watch_jitsi_address }}
+    Port {{ watch_jitsi_ssh_port }}
+    User watch-control
+    IdentityFile {{ watch_root }}/ssh/id_ed25519
+    UserKnownHostsFile {{ watch_root }}/jitsi-known-hosts
+    GlobalKnownHostsFile /dev/null
+    IdentitiesOnly yes
+    BatchMode yes
+    StrictHostKeyChecking yes
+    ConnectTimeout 8
+    ServerAliveInterval 15
+    ServerAliveCountMax 3

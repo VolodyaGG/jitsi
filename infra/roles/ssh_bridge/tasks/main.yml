@@ -1,0 +1,57 @@
+---
+- name: Create the lifecycle-only SSH account
+  ansible.builtin.user:
+    name: watch-control
+    system: true
+    home: /var/lib/watch-ssh
+    create_home: false
+    shell: /bin/sh
+
+- name: Prepare root-owned SSH directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: [/var/lib/watch-ssh, /var/lib/watch-ssh/.ssh]
+
+- name: Install the SSH command allowlist
+  ansible.builtin.copy:
+    dest: /usr/local/sbin/watch-ssh-command
+    owner: root
+    group: root
+    mode: "0755"
+    content: |
+      #!/bin/sh
+      case "${SSH_ORIGINAL_COMMAND-}" in
+        start|status|stop|restart|stop-confirmed|restart-confirmed)
+          exec /usr/bin/sudo -n /usr/local/sbin/watch-stack "$SSH_ORIGINAL_COMMAND"
+          ;;
+        *) exit 64 ;;
+      esac
+
+- name: Authorize only the bot key and force the lifecycle wrapper
+  ansible.builtin.copy:
+    dest: /var/lib/watch-ssh/.ssh/authorized_keys
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      restrict,command="/usr/local/sbin/watch-ssh-command" {{ watch_bot_public_key }}
+
+- name: Grant only fixed lifecycle commands
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/watch-ssh
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+    content: |
+      Cmnd_Alias WATCH_SSH_COMMANDS = /usr/local/sbin/watch-stack start, /usr/local/sbin/watch-stack status, /usr/local/sbin/watch-stack stop, /usr/local/sbin/watch-stack restart, /usr/local/sbin/watch-stack stop-confirmed, /usr/local/sbin/watch-stack restart-confirmed
+      watch-control ALL=(root) NOPASSWD: WATCH_SSH_COMMANDS
+
+- name: Obtain the server's public SSH host key over the trusted connection
+  ansible.builtin.slurp:
+    src: /etc/ssh/ssh_host_ed25519_key.pub
+  register: watch_host_key

@@ -1,0 +1,59 @@
+---
+- name: Install Telegram bot runtime packages
+  ansible.builtin.apt:
+    name: [ca-certificates, python3-venv, openssh-client]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create the Telegram service account
+  ansible.builtin.user:
+    name: watchbot
+    system: true
+    create_home: false
+    shell: /usr/sbin/nologin
+
+- name: Prepare the Telegram service directory
+  ansible.builtin.file:
+    path: "{{ watch_root }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Prepare private SSH key directory
+  ansible.builtin.file:
+    path: "{{ watch_root }}/ssh"
+    state: directory
+    owner: watchbot
+    group: watchbot
+    mode: "0700"
+
+- name: Generate the bot's SSH key on its own host
+  ansible.builtin.command:
+    argv: [/usr/sbin/runuser, -u, watchbot, --, /usr/bin/ssh-keygen, -q, -t, ed25519,
+           -N, "", -C, watch-telegram, -f, "{{ watch_root }}/ssh/id_ed25519"]
+    creates: "{{ watch_root }}/ssh/id_ed25519"
+
+- name: Read the bot's public key
+  ansible.builtin.slurp:
+    src: "{{ watch_root }}/ssh/id_ed25519.pub"
+  register: watch_bot_key
+
+- name: Install Telegram bot files
+  ansible.builtin.copy:
+    src: "{{ watch_source }}/control/{{ item }}"
+    dest: "{{ watch_root }}/{{ item }}"
+    mode: "0644"
+    owner: root
+    group: root
+  loop: [bot.py, requirements.lock]
+  register: watch_bot_files
+
+- name: Install pinned bot dependencies
+  ansible.builtin.pip:
+    requirements: "{{ watch_root }}/requirements.lock"
+    virtualenv: "{{ watch_root }}/venv"
+    virtualenv_command: /usr/bin/python3 -m venv
+    extra_args: "--require-hashes --only-binary=:all: --disable-pip-version-check"
+  register: watch_bot_dependencies

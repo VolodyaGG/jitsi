@@ -1,0 +1,135 @@
+---
+- name: Prepare the Telegram host
+  hosts: watch_bot
+  become: true
+  roles:
+    - telegram
+
+- name: Prepare the SSH bridge on the Jitsi host
+  hosts: watch
+  become: true
+  vars:
+    watch_bot_public_key: "{{ hostvars[groups['watch_bot'][0]].watch_bot_key.content | b64decode | trim }}"
+  roles:
+    - controller
+    - ssh_bridge
+  tasks:
+    - name: Read previous bot configuration for the one-time migration
+      ansible.builtin.slurp:
+        src: "{{ watch_root }}/bot.env"
+      register: watch_old_bot_env
+      when: watch_migrate_bot | default(false) | bool
+      no_log: true
+
+- name: Configure and verify the Telegram host before cutover
+  hosts: watch_bot
+  become: true
+  vars:
+    watch_jitsi: "{{ hostvars[groups['watch'][0]] }}"
+    watch_jitsi_address: "{{ watch_jitsi.ansible_host }}"
+    watch_jitsi_ssh_port: "{{ watch_jitsi.ansible_port | default(22) | int }}"
+    watch_host_label: >-
+      {{ watch_jitsi_address if (watch_jitsi_ssh_port | int) == 22
+         else '[' ~ watch_jitsi_address ~ ']:' ~ watch_jitsi_ssh_port }}
+    watch_telegram_id: "{{ lookup('ansible.builtin.env', 'WATCH_TELEGRAM_ID') }}"
+    watch_telegram_token: "{{ lookup('ansible.builtin.env', 'WATCH_TELEGRAM_TOKEN') }}"
+  tasks:
+    - name: Configure the dedicated bot SSH connection
+      ansible.builtin.template:
+        src: roles/telegram/templates/ssh-config.j2
+        dest: "{{ watch_root }}/ssh-config"
+        mode: "0644"
+      register: watch_bot_ssh_config
+
+    - name: Pin the trusted Jitsi SSH host key
+      ansible.builtin.copy:
+        dest: "{{ watch_root }}/jitsi-known-hosts"
+        mode: "0644"
+        content: |
+          {{ watch_host_label }} {{ (watch_jitsi.watch_host_key.content | b64decode).split()[:2] | join(' ') }}
+      register: watch_bot_known_hosts
+
+    - name: Verify the SSH bridge from the unprivileged bot account
+      ansible.builtin.command:
+        argv: [/usr/sbin/runuser, -u, watchbot, --, /usr/bin/ssh, -F,
+               "{{ watch_root }}/ssh-config", watch-jitsi, status]
+      register: watch_bridge_status
+      failed_when: watch_bridge_status.rc != 0 or 'resources' not in watch_bridge_status.stdout
+      changed_when: false
+
+    - name: Migrate the current Telegram configuration directly through Ansible
+      ansible.builtin.copy:
+        dest: "{{ watch_root }}/bot.env"
+        mode: "0600"
+        owner: root
+        group: root
+        content: "{{ watch_jitsi.watch_old_bot_env.content | b64decode }}"
+      when: watch_migrate_bot | default(false) | bool
+      register: watch_bot_migration
+      no_log: true
+
+    - name: Configure Telegram settings when supplied explicitly
+      ansible.builtin.template:
+        src: roles/telegram/templates/bot.env.j2
+        dest: "{{ watch_root }}/bot.env"
+        mode: "0600"
+        owner: root
+        group: root
+      when: watch_telegram_id | length > 0 and watch_telegram_token | length > 0
+      register: watch_bot_environment
+      no_log: true
+
+    - name: Install the Telegram service unit
+      ansible.builtin.template:
+        src: roles/telegram/templates/watch-bot.service.j2
+        dest: /etc/systemd/system/watch-bot.service
+        mode: "0644"
+      register: watch_bot_unit
+
+    - name: Check that the configured token works from the Telegram host
+      ansible.builtin.command:
+        argv:
+          - "{{ watch_root }}/venv/bin/python"
+          - -c
+          - |
+            import json
+            from pathlib import Path
+            from urllib.request import urlopen
+            settings = dict(line.split("=", 1) for line in Path("bot.env").read_text().splitlines())
+            assert int(settings["TELEGRAM_OWNER_ID"]) > 0
+            token = settings["TELEGRAM_BOT_TOKEN"]
+            with urlopen(f"https://api.telegram.org/bot{token}/getMe", timeout=10) as response:
+                assert json.load(response)["ok"]
+      args:
+        chdir: "{{ watch_root }}"
+      no_log: true
+      changed_when: false
+
+- name: Stop the previous polling process at cutover
+  hosts: watch
+  become: true
+  tasks:
+    - name: Gather systemd services
+      ansible.builtin.service_facts:
+
+    - name: Disable the legacy Telegram bot on the Jitsi host
+      ansible.builtin.systemd_service:
+        name: watch-bot.service
+        state: stopped
+        enabled: false
+      when: "'watch-bot.service' in ansible_facts.services"
+
+- name: Start Telegram polling on its dedicated host
+  hosts: watch_bot
+  become: true
+  tasks:
+    - name: Start or refresh the Telegram bot
+      ansible.builtin.systemd_service:
+        name: watch-bot.service
+        daemon_reload: "{{ watch_bot_unit.changed }}"
+        enabled: true
+        state: >-
+          {{ 'restarted' if (watch_bot_files.changed or watch_bot_dependencies.changed
+             or watch_bot_ssh_config.changed or watch_bot_known_hosts.changed
+             or watch_bot_migration.changed or watch_bot_environment.changed
+             or watch_bot_unit.changed) else 'started' }}

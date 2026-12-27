@@ -19,7 +19,7 @@ operation = asyncio.Lock()
 
 async def run_action(action: str) -> dict:
     process = await asyncio.create_subprocess_exec(
-        "/usr/bin/sudo", "-n", "/usr/local/sbin/watch-stack", action,
+        "/usr/bin/ssh", "-F", "/opt/watch-together/ssh-config", "watch-jitsi", action,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
     )
     try:

@@ -1,65 +1,23 @@
 ---
-- name: Create the Telegram service account
-  ansible.builtin.user:
-    name: watchbot
-    system: true
-    create_home: false
-    shell: /usr/sbin/nologin
-
-- name: Install the Telegram bot and dependency lock
+- name: Install lifecycle controller
   ansible.builtin.copy:
-    src: "{{ watch_root }}/current/{{ item }}"
-    dest: "{{ watch_root }}/{{ item }}"
+    src: "{{ watch_source }}/control/stack.py"
+    dest: /usr/local/sbin/watch-stack
     owner: root
     group: root
-    mode: "0644"
-    remote_src: true
-  loop: [bot.py, requirements.lock]
-  notify: Restart Telegram bot
+    mode: "0755"
 
-- name: Install locked bot wheels into its service environment
-  ansible.builtin.pip:
-    requirements: "{{ watch_root }}/requirements.lock"
-    virtualenv: "{{ watch_root }}/venv"
-    virtualenv_command: /usr/bin/python3 -m venv
-    extra_args: "--require-hashes --only-binary=:all: --disable-pip-version-check"
-  notify: Restart Telegram bot
-
-- name: Deliver Telegram settings to systemd
-  ansible.builtin.template:
-    src: bot.env.j2
-    dest: "{{ watch_root }}/bot.env"
-    mode: "0600"
-    owner: root
-    group: root
-  no_log: true
-  notify: Restart Telegram bot
-  when: not watch_restore_controller | default(false)
-
-- name: Grant only fixed lifecycle commands to the Telegram account
-  ansible.builtin.copy:
-    dest: /etc/sudoers.d/watch-bot
-    mode: "0440"
-    owner: root
-    group: root
-    validate: /usr/sbin/visudo -cf %s
-    content: |
-      Cmnd_Alias WATCH_COMMANDS = /usr/local/sbin/watch-stack start, /usr/local/sbin/watch-stack status, /usr/local/sbin/watch-stack stop, /usr/local/sbin/watch-stack restart, /usr/local/sbin/watch-stack stop-confirmed, /usr/local/sbin/watch-stack restart-confirmed
-      watchbot ALL=(root) NOPASSWD: WATCH_COMMANDS
-
-- name: Install controller systemd units
+- name: Install idle timer units
   ansible.builtin.template:
     src: "{{ item }}.j2"
     dest: "/etc/systemd/system/{{ item }}"
     mode: "0644"
-  loop: [watch-bot.service, watch-idle.service, watch-idle.timer]
-  register: watch_units
-  notify: Restart Telegram bot
+  loop: [watch-idle.service, watch-idle.timer]
+  register: watch_idle_units
 
-- name: Enable bot and idle timer
+- name: Enable the idle timer
   ansible.builtin.systemd_service:
-    name: "{{ item }}"
-    daemon_reload: "{{ watch_units.changed }}"
+    name: watch-idle.timer
+    daemon_reload: "{{ watch_idle_units.changed }}"
     enabled: true
     state: started
-  loop: [watch-bot.service, watch-idle.timer]

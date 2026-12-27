@@ -27,6 +27,7 @@ jobs:
           TELEGRAM_OWNER_ID=100 python -c 'from control.bot import router; assert router'
           ANSIBLE_CONFIG=infra/ansible.cfg ansible-playbook infra/site.yml --syntax-check
           ANSIBLE_CONFIG=infra/ansible.cfg ansible-playbook infra/rollback.yml --syntax-check
+          ANSIBLE_CONFIG=infra/ansible.cfg ansible-playbook infra/bot.yml --syntax-check
           docker compose --env-file stack/.env.example -f stack/jitsi.yml config --quiet
           docker compose --env-file stack/.env.example -f stack/edge.yml config --quiet
 

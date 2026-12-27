@@ -1,7 +1,7 @@
 [Unit]
 Description=Watch Together Telegram bot
 Wants=network-online.target
-After=network-online.target docker.service
+After=network-online.target
 
 [Service]
 User=watchbot
@@ -13,7 +13,7 @@ UMask=0077
 PrivateTmp=yes
 ProtectHome=yes
 ProtectSystem=strict
-ReadWritePaths={{ watch_data }}
+NoNewPrivileges=yes
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 MemoryMax=180M
 
