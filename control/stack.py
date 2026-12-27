@@ -75,7 +75,7 @@ def compose(directory: Path, project: str, *args: str, timeout: int = 65) -> str
 
 
 def running(directory: Path) -> set[str]:
-    return set(compose(directory, "jitsi", "ps", "--status", "running", "--services").splitlines())
+    return set(compose(directory, "jitsi", "ps", "--status", "running", "--services").split())
 
 
 def request(url: str, *, headers: dict | None = None, method: str = "GET") -> tuple[int, bytes]:

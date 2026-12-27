@@ -8,6 +8,10 @@ DIRECTORY = Path("/release")
 
 
 class LifecycleTest(TestCase):
+    def test_blank_compose_output_means_every_service_is_stopped(self):
+        with patch.object(stack, "compose", return_value="\n"):
+            self.assertEqual(stack.running(DIRECTORY), set())
+
     def test_idle_only_stops_with_authoritative_fifteen_minutes(self):
         for occupancy in [
             None,
