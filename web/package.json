@@ -1,0 +1,13 @@
+{
+  "name": "jitsi-watch-together",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

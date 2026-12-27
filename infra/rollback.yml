@@ -1,0 +1,34 @@
+---
+- name: Restore the previously deployed Compose release
+  hosts: watch
+  become: true
+  serial: 1
+  gather_facts: false
+  tasks:
+    - name: Restore previous release when conferences are empty
+      ansible.builtin.command:
+        argv: [/usr/local/sbin/watch-stack, rollback]
+      register: watch_rollback
+      changed_when: watch_rollback.rc == 0 and 'deployed' in watch_rollback.stdout
+      until: watch_rollback.rc != 75
+      retries: 20
+      delay: 30
+
+    - name: Restore Telegram bot and dependencies from the previous release
+      ansible.builtin.include_role:
+        name: controller
+      vars:
+        watch_restore_controller: true
+
+    - name: Apply systemd unit changes
+      ansible.builtin.meta: flush_handlers
+
+    - name: Verify public HTTPS after rollback
+      ansible.builtin.uri:
+        url: "https://{{ watch_domain }}/_edge/health"
+        return_content: true
+        timeout: 5
+      register: watch_public_health
+      until: watch_public_health.status == 200 and watch_public_health.content == 'ok'
+      retries: 12
+      delay: 5

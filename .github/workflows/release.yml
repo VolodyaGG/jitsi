@@ -1,0 +1,111 @@
+name: Release and deploy
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Deployment operation
+        type: choice
+        options: [deploy, rollback]
+        default: deploy
+
+permissions:
+  contents: read
+
+concurrency:
+  group: watch-production
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: verify
+    if: inputs.operation != 'rollback'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.image.outputs.ref }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Build and publish
+        id: image
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}-edge"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          tags=(--tag "$image:sha-$GITHUB_SHA")
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]
+            tags+=(--tag "$image:$GITHUB_REF_NAME")
+          fi
+          docker buildx build --platform linux/amd64 --file web/Dockerfile \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "${tags[@]}" --metadata-file "$RUNNER_TEMP/watch-image.json" --push .
+          digest="$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/watch-image.json")"
+          printf 'ref=%s@%s\n' "$image" "$digest" >> "$GITHUB_OUTPUT"
+
+  production:
+    needs: [verify, publish]
+    if: >-
+      always() && needs.verify.result == 'success' &&
+      (needs.publish.result == 'success' ||
+      (inputs.operation == 'rollback' && needs.publish.result == 'skipped'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment: production
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Apply Ansible on the VPS
+        env:
+          WATCH_SSH_HOST: ${{ vars.WATCH_SSH_HOST }}
+          WATCH_SSH_USER: ${{ vars.WATCH_SSH_USER }}
+          WATCH_SSH_PORT: ${{ vars.WATCH_SSH_PORT }}
+          WATCH_DOMAIN: ${{ vars.WATCH_DOMAIN }}
+          WATCH_PUBLIC_IP: ${{ vars.WATCH_PUBLIC_IP }}
+          WATCH_ACME_EMAIL: ${{ vars.WATCH_ACME_EMAIL }}
+          WATCH_TELEGRAM_ID: ${{ secrets.WATCH_TELEGRAM_ID }}
+          WATCH_TELEGRAM_TOKEN: ${{ secrets.WATCH_TELEGRAM_TOKEN }}
+          WATCH_JICOFO_PASSWORD: ${{ secrets.WATCH_JICOFO_PASSWORD }}
+          WATCH_JVB_PASSWORD: ${{ secrets.WATCH_JVB_PASSWORD }}
+          WATCH_PRESENCE_TOKEN: ${{ secrets.WATCH_PRESENCE_TOKEN }}
+          WATCH_SSH_PRIVATE_KEY: ${{ secrets.WATCH_SSH_PRIVATE_KEY }}
+          WATCH_SSH_KNOWN_HOSTS: ${{ secrets.WATCH_SSH_KNOWN_HOSTS }}
+          WATCH_EDGE_IMAGE: ${{ needs.publish.outputs.image }}
+          WATCH_OPERATION: ${{ inputs.operation || 'deploy' }}
+        run: |
+          set -euo pipefail
+          test -n "$WATCH_SSH_HOST"
+          test -n "$WATCH_SSH_USER"
+          test -n "$WATCH_SSH_PRIVATE_KEY"
+          test -n "$WATCH_SSH_KNOWN_HOSTS"
+          umask 077
+          ssh_dir="$(mktemp -d "$RUNNER_TEMP/watch-ssh.XXXXXX")"
+          trap 'rm -rf "$ssh_dir"' EXIT
+          printf '%s\n' "$WATCH_SSH_PRIVATE_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$WATCH_SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          export ANSIBLE_PRIVATE_KEY_FILE="$ssh_dir/key"
+          export ANSIBLE_SSH_COMMON_ARGS="-o UserKnownHostsFile=$ssh_dir/known_hosts -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o BatchMode=yes"
+          export ANSIBLE_CONFIG=infra/ansible.cfg
+          python3 -m venv "$RUNNER_TEMP/watch-deploy"
+          source "$RUNNER_TEMP/watch-deploy/bin/activate"
+          python -m pip install ansible-core==2.19.4
+          if [[ "$WATCH_OPERATION" == rollback ]]; then
+            ansible-playbook infra/rollback.yml
+          else
+            ansible-playbook infra/site.yml
+          fi

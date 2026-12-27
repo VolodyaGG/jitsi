@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Видеовстречи</title>
+  <link rel="stylesheet" href="/_watch/style.css">
+  <script type="module" src="/_watch/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/">Видеовстречи</a>
+    <div id="actions" hidden>
+      <button id="copy" type="button">Скопировать приглашение</button>
+    </div>
+  </header>
+  <main>
+    <section id="welcome" class="card" hidden>
+      <h1>Видеовстречи</h1>
+      <p>Откройте приглашение или создайте комнату, если Jitsi уже запущен.</p>
+      <button id="create" type="button">Новая комната</button>
+    </section>
+    <section id="connection" class="card" hidden>
+      <p id="connection-message" role="status"></p>
+      <button id="retry" type="button" hidden>Подключиться снова</button>
+    </section>
+    <div id="layout" hidden>
+      <div id="conference"></div>
+      <aside id="panel" aria-labelledby="watch-title" hidden>
+        <div class="panel-heading">
+          <h2 id="watch-title">Совместный просмотр</h2>
+          <button id="close" type="button">К звонку</button>
+        </div>
+        <div class="links">
+          <a href="https://gowo.io/create-room" target="_blank" rel="noopener noreferrer">Создать комнату Gowo</a>
+          <a id="open-room" target="_blank" rel="noopener noreferrer" hidden>Открыть в отдельной вкладке</a>
+        </div>
+        <form id="share">
+          <label for="gowo-url">Ссылка на комнату Gowo</label>
+          <div class="share-row">
+            <input id="gowo-url" type="url" required maxlength="2048" placeholder="https://gowo.io/…">
+            <button type="submit">Поделиться</button>
+          </div>
+        </form>
+        <p id="watch-status" role="status"></p>
+        <button id="embed" type="button" hidden>Смотреть здесь</button>
+        <p id="embed-help" hidden>Если страница не загрузилась или вход недоступен, откройте комнату в отдельной вкладке.</p>
+        <div id="player"></div>
+      </aside>
+    </div>
+    <p id="notice" class="notice" role="status" hidden></p>
+  </main>
+</body>
+</html>

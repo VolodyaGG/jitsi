@@ -1,0 +1,16 @@
+watch_domain: "{{ lookup('ansible.builtin.env', 'WATCH_DOMAIN') }}"
+watch_acme_email: "{{ lookup('ansible.builtin.env', 'WATCH_ACME_EMAIL') }}"
+watch_public_ip: "{{ lookup('ansible.builtin.env', 'WATCH_PUBLIC_IP') }}"
+watch_edge_image: "{{ lookup('ansible.builtin.env', 'WATCH_EDGE_IMAGE') }}"
+watch_telegram_id: "{{ lookup('ansible.builtin.env', 'WATCH_TELEGRAM_ID') }}"
+watch_telegram_token: "{{ lookup('ansible.builtin.env', 'WATCH_TELEGRAM_TOKEN') }}"
+watch_jicofo_password: "{{ lookup('ansible.builtin.env', 'WATCH_JICOFO_PASSWORD') }}"
+watch_jvb_password: "{{ lookup('ansible.builtin.env', 'WATCH_JVB_PASSWORD') }}"
+watch_presence_token: "{{ lookup('ansible.builtin.env', 'WATCH_PRESENCE_TOKEN') }}"
+watch_jitsi_version: stable-11248-1
+watch_root: /opt/watch-together
+watch_data: /var/lib/watch-together
+watch_source: "{{ playbook_dir }}/.."
+watch_docker_version: "5:29.9.3-1~ubuntu.24.04~noble"
+watch_containerd_version: "2.4.3-1~ubuntu.24.04~noble"
+watch_compose_version: "5.8.1-1~ubuntu.24.04~noble"

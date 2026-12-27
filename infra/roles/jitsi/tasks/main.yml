@@ -1,0 +1,41 @@
+---
+- name: Prepare writable mounts for the rootless Jitsi image user
+  ansible.builtin.file:
+    path: "{{ watch_data }}/jitsi/{{ item }}"
+    state: directory
+    owner: "1000"
+    group: "1000"
+    mode: "0700"
+  loop: [web, web-storage, prosody, prosody-storage, jicofo, jvb]
+
+- name: Stage Jitsi Compose and web configuration
+  ansible.builtin.copy:
+    src: "{{ watch_source }}/stack/{{ item }}"
+    dest: "{{ watch_stage.path }}/{{ item }}"
+    mode: "0644"
+  loop: [jitsi.yml, jitsi-custom-config.js]
+  changed_when: false
+
+- name: Stage the presence module directory
+  ansible.builtin.file:
+    path: "{{ watch_stage.path }}/prosody"
+    state: directory
+    mode: "0755"
+  changed_when: false
+
+- name: Stage Prosody presence module
+  ansible.builtin.copy:
+    src: "{{ watch_source }}/stack/prosody/mod_watch_presence.lua"
+    dest: "{{ watch_stage.path }}/prosody/mod_watch_presence.lua"
+    mode: "0644"
+  changed_when: false
+
+- name: Render runtime configuration
+  ansible.builtin.template:
+    src: stack.env.j2
+    dest: "{{ watch_stage.path }}/.env"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  changed_when: false

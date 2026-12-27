@@ -1,0 +1,10 @@
+[Unit]
+Description=Check authoritative Jitsi idle time
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/watch-stack idle
+TimeoutStartSec=90
+UMask=0077

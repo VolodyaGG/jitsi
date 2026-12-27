@@ -1,0 +1,21 @@
+services:
+  edge:
+    image: ${EDGE_IMAGE:?required}
+    restart: unless-stopped
+    network_mode: host
+    mem_limit: 160m
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - "${WATCH_DATA:-/var/lib/watch-together}/caddy/data:/data"
+      - "${WATCH_DATA:-/var/lib/watch-together}/caddy/config:/config"
+    environment:
+      WATCH_DOMAIN: ${WATCH_DOMAIN:?required}
+      ACME_EMAIL: ${ACME_EMAIL:?required}
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
