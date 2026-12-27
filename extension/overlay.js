@@ -3,12 +3,16 @@ gridStyles.replaceSync(`
   :host { all: initial; position: fixed; top: 16px; right: 16px;
     z-index: 2147483647; color: #fff; pointer-events: none;
     width: min(390px, calc(100vw - 24px)); }
+  :host(:popover-open) { inset: 16px 16px auto auto; margin: 0; padding: 0;
+    border: 0; background: transparent; overflow: visible; }
+  :host::backdrop { background: transparent; pointer-events: none; }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   .bar { display: flex; justify-content: flex-end; gap: 5px; margin-bottom: 6px; }
   button, .notice { font: 500 12px system-ui, sans-serif; color: white;
     background: #10131bd9; border: 0; border-radius: 8px; padding: 6px 9px; }
   button { cursor: pointer; pointer-events: auto; }
+  button:disabled { opacity: .5; cursor: default; }
   button:focus-visible { outline: 2px solid #fff; }
   .grip { cursor: grab; touch-action: none; user-select: none; }
   .grip:active { cursor: grabbing; }
@@ -28,6 +32,9 @@ gridStyles.replaceSync(`
 `);
 
 let gridOverlay;
+const sizeMin = 80;
+const sizeMax = 280;
+const sizeStep = 20;
 
 function overlayElement(tag, className, text) {
   const item = document.createElement(tag);
@@ -39,7 +46,7 @@ function overlayElement(tag, className, text) {
 function stopOverlay() {
   if (!gridOverlay) return;
   document.removeEventListener("fullscreenchange", gridOverlay.attach);
-  window.removeEventListener("resize", gridOverlay.clamp);
+  window.removeEventListener("resize", gridOverlay.resize);
   gridOverlay.host.remove();
   gridOverlay.peer.close();
   gridOverlay = undefined;
@@ -57,7 +64,8 @@ function enableDrag(session, grip) {
     const rect = session.host.getBoundingClientRect();
     position(rect.left, rect.top);
   };
-  window.addEventListener("resize", session.clamp);
+  session.resize = () => sizeGrid(session);
+  window.addEventListener("resize", session.resize);
   let dragging;
   grip.addEventListener("pointerdown", event => {
     if (event.button !== 0) return;
@@ -69,6 +77,48 @@ function enableDrag(session, grip) {
     if (dragging?.id === event.pointerId) position(event.clientX - dragging.x, event.clientY - dragging.y);
   });
   grip.addEventListener("lostpointercapture", () => { dragging = undefined; });
+}
+
+function sizeGrid(session) {
+  const count = session.people.length;
+  const columns = Math.min(3, Math.max(1, count));
+  const rows = Math.max(1, Math.ceil(count / columns));
+  const availableHeight = Math.max(48, innerHeight - 55 - (rows - 1) * 10);
+  const tileWidth = Math.min(session.tileSize, Math.floor(availableHeight * 16 / (11 * rows)));
+  const width = count ? columns * tileWidth + (columns - 1) * 10 : 240;
+  session.grid.style.setProperty("--columns", columns);
+  session.host.style.width = `min(${width}px, calc(100vw - 24px))`;
+  session.smaller.disabled = session.tileSize <= sizeMin;
+  session.larger.disabled = session.tileSize >= sizeMax;
+  session.clamp();
+}
+
+function resizeBy(session, delta) {
+  session.tileSize = Math.max(sizeMin, Math.min(sizeMax, session.tileSize + delta));
+  sizeGrid(session);
+  void chrome.storage.local.set({ gridTileSize: session.tileSize }).catch(() => {});
+}
+
+function attachFullscreen(session) {
+  const { host } = session;
+  const fullscreen = document.fullscreenElement;
+  if (fullscreen && typeof host.showPopover === "function") {
+    if (host.parentElement !== document.documentElement) document.documentElement.append(host);
+    host.setAttribute("popover", "manual");
+    try {
+      if (!host.matches(":popover-open")) host.showPopover();
+      session.clamp();
+      return;
+    } catch {
+      // Some browser fullscreen implementations do not support the top layer.
+    }
+  }
+  if (host.matches(":popover-open")) host.hidePopover();
+  host.removeAttribute("popover");
+  const target = fullscreen && !["IFRAME", "VIDEO", "AUDIO"].includes(fullscreen.tagName)
+    ? fullscreen : document.documentElement;
+  if (host.parentElement !== target) target.append(host);
+  session.clamp();
 }
 
 function updateTile(session, person) {
@@ -115,17 +165,13 @@ function renderRoster(session) {
   }
   session.notice.hidden = Boolean(people.length);
   session.notice.textContent = session.ended ? "Звонок завершён." : "Ожидаем участников Jitsi…";
-  const columns = Math.min(3, Math.max(1, people.length));
-  session.grid.style.setProperty("--columns", columns);
-  const width = people.length ? columns * 120 + (columns - 1) * 10 : 240;
-  session.host.style.width = `min(${width}px, calc(100vw - 24px))`;
   // Keep existing video elements in place when only track availability changes.
   people.forEach((person, index) => {
     const tile = updateTile(session, person);
     const previous = session.grid.children[index];
     if (previous !== tile) session.grid.insertBefore(tile, previous || null);
   });
-  session.clamp();
+  sizeGrid(session);
 }
 
 function startOverlay(id) {
@@ -135,27 +181,37 @@ function startOverlay(id) {
   shadow.adoptedStyleSheets = [gridStyles];
   const bar = overlayElement("div", "bar");
   const grip = overlayElement("button", "grip", "Перетащить");
+  const smaller = overlayElement("button", "smaller", "−");
+  const larger = overlayElement("button", "larger", "+");
   const close = overlayElement("button", "close", "Скрыть");
-  grip.type = close.type = "button";
-  bar.append(grip, close);
+  grip.type = smaller.type = larger.type = close.type = "button";
+  smaller.setAttribute("aria-label", "Уменьшить плитки");
+  larger.setAttribute("aria-label", "Увеличить плитки");
+  bar.append(grip, smaller, larger, close);
   const grid = overlayElement("div", "grid");
   const notice = overlayElement("p", "notice", "Ожидаем участников Jitsi…");
   notice.setAttribute("role", "status");
   shadow.append(bar, grid, notice);
 
   const peer = gridPeer();
-  const session = { id, peer, host, grid, notice, tracks: new Map(), tiles: new Map(), people: [] };
-  gridOverlay = session;
-  session.attach = () => {
-    const fullscreen = document.fullscreenElement;
-    const target = fullscreen && !["IFRAME", "VIDEO", "AUDIO"].includes(fullscreen.tagName)
-      ? fullscreen : document.documentElement;
-    if (host.parentElement !== target) target.append(host);
+  const session = {
+    id, peer, host, grid, notice, smaller, larger, tracks: new Map(), tiles: new Map(),
+    people: [], tileSize: 120,
   };
+  gridOverlay = session;
+  enableDrag(session, grip);
+  session.attach = () => attachFullscreen(session);
   session.attach();
   document.addEventListener("fullscreenchange", session.attach);
-  enableDrag(session, grip);
+  sizeGrid(session);
+  void chrome.storage.local.get("gridTileSize").then(({ gridTileSize }) => {
+    if (gridOverlay !== session || session.sizeChanged || !Number.isInteger(gridTileSize)) return;
+    session.tileSize = Math.max(sizeMin, Math.min(sizeMax, gridTileSize));
+    sizeGrid(session);
+  }).catch(() => {});
 
+  smaller.addEventListener("click", () => { session.sizeChanged = true; resizeBy(session, -sizeStep); });
+  larger.addEventListener("click", () => { session.sizeChanged = true; resizeBy(session, sizeStep); });
   close.addEventListener("click", () => {
     void chrome.runtime.sendMessage({ type: "grid-dismiss", id }).catch(() => {});
     stopOverlay();

@@ -26,9 +26,17 @@ const jitsiConference = `
     setInterval(() => ctx.fillRect(0, 0, 64, 64), 100);
   </script>
 `;
-const gowoPage = "<style>body{background:#ff6767}</style><main>Тестовая страница Gowo</main>";
+const gowoPage = `
+  <style>body{background:#ff6767} iframe{width:640px;height:340px}</style>
+  <main>Тестовая страница Gowo</main>
+  <iframe id="player" src="https://player.example/test" allowfullscreen></iframe>
+`;
+const playerPage = `
+  <style>html,html:fullscreen {background:#16464a}</style>
+  <button onclick="document.documentElement.requestFullscreen()">Во весь экран</button>
+`;
 
-async function readGrid(cdp) {
+async function shadowRoot(cdp) {
   const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true });
   function findHost(node) {
     if (node.nodeName === "JITSI-GOWO-GRID") return node;
@@ -37,8 +45,11 @@ async function readGrid(cdp) {
       if (match) return match;
     }
   }
-  const host = findHost(root);
-  const shadow = host?.shadowRoots?.[0];
+  return findHost(root)?.shadowRoots?.[0];
+}
+
+async function readGrid(cdp) {
+  const shadow = await shadowRoot(cdp);
   if (!shadow) return null;
   const { nodeIds } = await cdp.send("DOM.querySelectorAll", {
     nodeId: shadow.nodeId, selector: ".tile",
@@ -57,6 +68,13 @@ async function readGrid(cdp) {
     return details.result.value;
   }));
   return result;
+}
+
+async function controlCenter(cdp, selector) {
+  const shadow = await shadowRoot(cdp);
+  const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: shadow.nodeId, selector });
+  const { model } = await cdp.send("DOM.getBoxModel", { nodeId });
+  return { x: (model.content[0] + model.content[4]) / 2, y: (model.content[1] + model.content[5]) / 2 };
 }
 
 async function until(read, ok) {
@@ -80,6 +98,9 @@ test("shares a camera and an avatar locally in a transparent overlay", { timeout
   }));
   await context.route("https://gowo.io/**", route => route.fulfill({
     contentType: "text/html; charset=utf-8", body: gowoPage,
+  }));
+  await context.route("https://player.example/**", route => route.fulfill({
+    contentType: "text/html; charset=utf-8", body: playerPage,
   }));
 
   const meeting = await context.newPage();
@@ -111,6 +132,23 @@ test("shares a camera and an avatar locally in a transparent overlay", { timeout
     { name: "Камера", avatar: false, video: true },
     { name: "Аватар", avatar: true, video: false },
   ]);
+
+  const startWidth = (await overlay.boundingBox()).width;
+  await gowo.frameLocator("#player").getByRole("button", { name: "Во весь экран" }).click();
+  await gowo.waitForFunction(() => document.fullscreenElement?.id === "player"
+    && document.querySelector("jitsi-gowo-grid")?.matches(":popover-open"));
+  const plus = await controlCenter(cdp, ".larger");
+  assert.equal(await gowo.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.localName, plus),
+    "jitsi-gowo-grid");
+  await gowo.mouse.click(plus.x, plus.y);
+  const enlarged = (await overlay.boundingBox()).width;
+  assert.ok(enlarged > startWidth, "the plus button enlarges tiles across fullscreen iframe");
+  const minus = await controlCenter(cdp, ".smaller");
+  await gowo.mouse.click(minus.x, minus.y);
+  assert.equal((await overlay.boundingBox()).width, startWidth);
+  await gowo.evaluate(() => document.exitFullscreen());
+  await gowo.waitForFunction(() => !document.fullscreenElement
+    && !document.querySelector("jitsi-gowo-grid")?.hasAttribute("popover"));
 
   await meeting.frameLocator("#conference iframe").locator("#participant_abc1").evaluate(element => {
     element.querySelector("video").srcObject = null;
