@@ -5,6 +5,8 @@ After=network-online.target
 
 [Service]
 User=watchbot
+StateDirectory=watch-telegram
+StateDirectoryMode=0700
 EnvironmentFile={{ watch_root }}/bot.env
 ExecStart={{ watch_root }}/venv/bin/python {{ watch_root }}/bot.py
 Restart=always
