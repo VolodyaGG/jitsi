@@ -20,7 +20,8 @@ CURRENT = BASE / "current"
 PREVIOUS = BASE / "previous"
 DATA = Path("/var/lib/watch-together")
 STATE = DATA / "stack.json"
-SERVICES = {"web", "prosody", "jicofo", "jvb"}
+JITSI_PULL_ORDER = ("prosody", "web", "jicofo", "jvb")
+SERVICES = set(JITSI_PULL_ORDER)
 IDLE_SECONDS = 900
 OPENER = build_opener(ProxyHandler({}))
 
@@ -57,6 +58,7 @@ def environment(directory: Path) -> dict[str, str]:
 
 
 def compose(directory: Path, project: str, *args: str, timeout: int = 65) -> str:
+    operation = " ".join(args) if args[0] == "pull" else args[0]
     try:
         process = subprocess.run(
             ["/usr/bin/docker", "compose", "--project-name", f"watch-{project}",
@@ -65,10 +67,10 @@ def compose(directory: Path, project: str, *args: str, timeout: int = 65) -> str
             env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "HOME": "/root"},
         )
     except subprocess.TimeoutExpired as exc:
-        raise ControlError(f"Docker Compose: превышено время ожидания ({project} {args[0]}).") from exc
+        raise ControlError(f"Docker Compose: превышено время ожидания ({project} {operation}).") from exc
     if process.returncode:
         # Docker diagnostics can contain runtime environment values.
-        raise ControlError(f"Docker Compose: ошибка {process.returncode} ({project} {args[0]}).")
+        raise ControlError(f"Docker Compose: ошибка {process.returncode} ({project} {operation}).")
     return process.stdout
 
 
@@ -253,7 +255,11 @@ def deploy(candidate: Path) -> dict:
     # serialized with /meet so the daemon never has to build or pull on demand.
     for project in ("edge", "jitsi"):
         compose(candidate, project, "config", "--quiet")
-        compose(candidate, project, "pull", timeout=600)
+    compose(candidate, "edge", "pull", timeout=300)
+    # The images share layers. Pulling them one at a time avoids concurrent
+    # snapshot extraction and gives each image its own timeout on a small VPS.
+    for service in JITSI_PULL_ORDER:
+        compose(candidate, "jitsi", "pull", service, timeout=300)
     compose(candidate, "edge", "run", "--rm", "--no-deps", "--entrypoint", "caddy",
             "edge", "validate", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile")
 
