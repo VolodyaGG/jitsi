@@ -3,9 +3,6 @@ gridStyles.replaceSync(`
   :host { all: initial; position: fixed; top: 16px; right: 16px;
     z-index: 2147483647; color: #fff; pointer-events: none;
     width: min(390px, calc(100vw - 24px)); }
-  :host(:popover-open) { inset: 16px 16px auto auto; margin: 0; padding: 0;
-    border: 0; background: transparent; overflow: visible; }
-  :host::backdrop { background: transparent; pointer-events: none; }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   .bar { display: flex; justify-content: flex-end; gap: 5px; margin-bottom: 6px; }
@@ -102,19 +99,8 @@ function resizeBy(session, delta) {
 function attachFullscreen(session) {
   const { host } = session;
   const fullscreen = document.fullscreenElement;
-  if (fullscreen && typeof host.showPopover === "function") {
-    if (host.parentElement !== document.documentElement) document.documentElement.append(host);
-    host.setAttribute("popover", "manual");
-    try {
-      if (!host.matches(":popover-open")) host.showPopover();
-      session.clamp();
-      return;
-    } catch {
-      // Some browser fullscreen implementations do not support the top layer.
-    }
-  }
-  if (host.matches(":popover-open")) host.hidePopover();
-  host.removeAttribute("popover");
+  // The Gowo room's own fullscreen button expands its .player-area wrapper.
+  // An iframe's internal fullscreen button instead expands the foreign document.
   const target = fullscreen && !["IFRAME", "VIDEO", "AUDIO"].includes(fullscreen.tagName)
     ? fullscreen : document.documentElement;
   if (host.parentElement !== target) target.append(host);
@@ -181,13 +167,16 @@ function startOverlay(id) {
   shadow.adoptedStyleSheets = [gridStyles];
   const bar = overlayElement("div", "bar");
   const grip = overlayElement("button", "grip", "Перетащить");
+  const fullscreen = overlayElement("button", "fullscreen", "⛶");
   const smaller = overlayElement("button", "smaller", "−");
   const larger = overlayElement("button", "larger", "+");
   const close = overlayElement("button", "close", "Скрыть");
-  grip.type = smaller.type = larger.type = close.type = "button";
+  grip.type = fullscreen.type = smaller.type = larger.type = close.type = "button";
+  fullscreen.title = "На весь экран вместе с сеткой";
+  fullscreen.setAttribute("aria-label", fullscreen.title);
   smaller.setAttribute("aria-label", "Уменьшить плитки");
   larger.setAttribute("aria-label", "Увеличить плитки");
-  bar.append(grip, smaller, larger, close);
+  bar.append(grip, fullscreen, smaller, larger, close);
   const grid = overlayElement("div", "grid");
   const notice = overlayElement("p", "notice", "Ожидаем участников Jitsi…");
   notice.setAttribute("role", "status");
@@ -212,6 +201,22 @@ function startOverlay(id) {
 
   smaller.addEventListener("click", () => { session.sizeChanged = true; resizeBy(session, -sizeStep); });
   larger.addEventListener("click", () => { session.sizeChanged = true; resizeBy(session, sizeStep); });
+  fullscreen.addEventListener("click", async () => {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        const area = document.querySelector(".player-area");
+        if (!area) {
+          window.alert("Сначала открой комнату с плеером Gowo.");
+          return;
+        }
+        await area.requestFullscreen();
+      }
+    } catch {
+      window.alert("Chrome не смог открыть полноэкранный режим.");
+    }
+  });
   close.addEventListener("click", () => {
     void chrome.runtime.sendMessage({ type: "grid-dismiss", id }).catch(() => {});
     stopOverlay();

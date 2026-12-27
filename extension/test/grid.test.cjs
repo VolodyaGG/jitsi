@@ -27,9 +27,15 @@ const jitsiConference = `
   </script>
 `;
 const gowoPage = `
-  <style>body{background:#ff6767} iframe{width:640px;height:340px}</style>
+  <style>
+    body{background:#ff6767}
+    iframe{width:640px;height:340px}
+    .player-area:fullscreen iframe{width:100%;height:100%}
+  </style>
   <main>Тестовая страница Gowo</main>
-  <iframe id="player" src="https://player.example/test" allowfullscreen></iframe>
+  <div class="player-area">
+    <iframe id="player" src="https://player.example/test" allowfullscreen></iframe>
+  </div>
 `;
 const playerPage = `
   <style>html,html:fullscreen {background:#16464a}</style>
@@ -134,21 +140,23 @@ test("shares a camera and an avatar locally in a transparent overlay", { timeout
   ]);
 
   const startWidth = (await overlay.boundingBox()).width;
-  await gowo.frameLocator("#player").getByRole("button", { name: "Во весь экран" }).click();
-  await gowo.waitForFunction(() => document.fullscreenElement?.id === "player"
-    && document.querySelector("jitsi-gowo-grid")?.matches(":popover-open"));
+  const enterFullscreen = await controlCenter(cdp, ".fullscreen");
+  await gowo.mouse.click(enterFullscreen.x, enterFullscreen.y);
+  await gowo.waitForFunction(() => document.fullscreenElement?.classList.contains("player-area")
+    && document.querySelector("jitsi-gowo-grid")?.parentElement === document.fullscreenElement);
   const plus = await controlCenter(cdp, ".larger");
   assert.equal(await gowo.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.localName, plus),
     "jitsi-gowo-grid");
   await gowo.mouse.click(plus.x, plus.y);
   const enlarged = (await overlay.boundingBox()).width;
-  assert.ok(enlarged > startWidth, "the plus button enlarges tiles across fullscreen iframe");
+  assert.ok(enlarged > startWidth, "the plus button enlarges tiles over the cross-origin player");
   const minus = await controlCenter(cdp, ".smaller");
   await gowo.mouse.click(minus.x, minus.y);
   assert.equal((await overlay.boundingBox()).width, startWidth);
-  await gowo.evaluate(() => document.exitFullscreen());
+  const exitFullscreen = await controlCenter(cdp, ".fullscreen");
+  await gowo.mouse.click(exitFullscreen.x, exitFullscreen.y);
   await gowo.waitForFunction(() => !document.fullscreenElement
-    && !document.querySelector("jitsi-gowo-grid")?.hasAttribute("popover"));
+    && document.querySelector("jitsi-gowo-grid")?.parentElement === document.documentElement);
 
   await meeting.frameLocator("#conference iframe").locator("#participant_abc1").evaluate(element => {
     element.querySelector("video").srcObject = null;
