@@ -75,11 +75,11 @@ test("shares a camera and an avatar locally in a transparent overlay", { timeout
   });
   t.after(() => context.close());
   await context.route("https://meet.yaposo.su/**", route => route.fulfill({
-    contentType: "text/html",
+    contentType: "text/html; charset=utf-8",
     body: new URL(route.request().url()).pathname === "/test-conference" ? jitsiConference : jitsiPage,
   }));
   await context.route("https://gowo.io/**", route => route.fulfill({
-    contentType: "text/html", body: gowoPage,
+    contentType: "text/html; charset=utf-8", body: gowoPage,
   }));
 
   const meeting = await context.newPage();
@@ -115,7 +115,7 @@ test("shares a camera and an avatar locally in a transparent overlay", { timeout
   await meeting.frameLocator("#conference iframe").locator("#participant_abc1").evaluate(element => {
     element.querySelector("video").srcObject = null;
   });
-  const fallback = await until(() => readGrid(cdp), value => value?.every(tile => tile.avatar));
+  const fallback = await until(() => readGrid(cdp), value => value?.length === 2 && value.every(tile => tile.avatar));
   assert.deepEqual(fallback, [
     { name: "Камера", avatar: true, video: false },
     { name: "Аватар", avatar: true, video: false },
