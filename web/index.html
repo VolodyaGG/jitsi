@@ -6,6 +6,7 @@
   <title>Видеовстречи</title>
   <link rel="stylesheet" href="/_watch/style.css">
   <script type="module" src="/_watch/app.js"></script>
+  <script defer src="/_watch/meet-launcher.js"></script>
 </head>
 <body>
   <header class="top">
@@ -16,9 +17,16 @@
   </header>
   <main>
     <section id="welcome" class="card" hidden>
-      <h1>Видеовстречи</h1>
-      <p>Откройте приглашение или создайте комнату, если Jitsi уже запущен.</p>
-      <button id="create" type="button">Новая комната</button>
+      <h1>MeetInApp</h1>
+      <form id="meet-access">
+        <label for="meet-nick">Ник в Telegram</label>
+        <input id="meet-nick" name="username" autocomplete="username" maxlength="33" placeholder="@username" required>
+        <label for="meet-word">Кодовое слово</label>
+        <input id="meet-word" name="password" type="password" autocomplete="current-password" minlength="8" maxlength="96" required>
+        <button id="create" type="submit" disabled>Создать видеосессию</button>
+      </form>
+      <p id="meet-status" role="status">Введите ник и кодовое слово, чтобы запустить звонок.</p>
+      <a href="/r/MeetInApp">Войти в MeetInApp</a>
     </section>
     <section id="connection" class="card" hidden>
       <p id="connection-message" role="status"></p>
@@ -26,27 +34,6 @@
     </section>
     <div id="layout" hidden>
       <div id="conference"></div>
-      <aside id="panel" aria-labelledby="watch-title" hidden>
-        <div class="panel-heading">
-          <h2 id="watch-title">Совместный просмотр</h2>
-          <button id="close" type="button">К звонку</button>
-        </div>
-        <div class="links">
-          <a href="https://gowo.io/create-room" target="_blank" rel="noopener noreferrer">Создать комнату Gowo</a>
-          <a id="open-room" target="_blank" rel="noopener noreferrer" hidden>Открыть в отдельной вкладке</a>
-        </div>
-        <form id="share">
-          <label for="gowo-url">Ссылка на комнату Gowo</label>
-          <div class="share-row">
-            <input id="gowo-url" type="url" required maxlength="2048" placeholder="https://gowo.io/…">
-            <button type="submit">Поделиться</button>
-          </div>
-        </form>
-        <p id="watch-status" role="status"></p>
-        <button id="embed" type="button" hidden>Смотреть здесь</button>
-        <p id="embed-help" hidden>Если страница не загрузилась или вход недоступен, откройте комнату в отдельной вкладке.</p>
-        <div id="player"></div>
-      </aside>
     </div>
     <p id="notice" class="notice" role="status" hidden></p>
   </main>

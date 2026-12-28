@@ -21,3 +21,51 @@
     daemon_reload: "{{ watch_idle_units.changed }}"
     enabled: true
     state: started
+
+- name: Create the MeetInApp service user
+  ansible.builtin.user:
+    name: meet-in-app
+    system: true
+    create_home: false
+    shell: /usr/sbin/nologin
+
+- name: Keep MeetInApp grants outside the checkout
+  ansible.builtin.file:
+    path: /var/lib/meet-in-app
+    state: directory
+    owner: root
+    group: meet-in-app
+    mode: "2750"
+
+- name: Install MeetInApp start authorization
+  ansible.builtin.copy:
+    src: "{{ watch_source }}/control/meet_in_app.py"
+    dest: /usr/local/sbin/meet-in-app
+    owner: root
+    group: root
+    mode: "0755"
+  register: meet_in_app_code
+
+- name: Allow MeetInApp to start Jitsi
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/meet-in-app
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+    content: |
+      meet-in-app ALL=(root) NOPASSWD: /usr/local/sbin/watch-stack start
+
+- name: Install the MeetInApp service
+  ansible.builtin.template:
+    src: meet-in-app.service.j2
+    dest: /etc/systemd/system/meet-in-app.service
+    mode: "0644"
+  register: meet_in_app_unit
+
+- name: Start the MeetInApp service
+  ansible.builtin.systemd_service:
+    name: meet-in-app.service
+    daemon_reload: "{{ meet_in_app_unit.changed }}"
+    enabled: true
+    state: "{{ 'restarted' if (meet_in_app_unit.changed or meet_in_app_code.changed) else 'started' }}"

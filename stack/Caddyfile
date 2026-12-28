@@ -14,11 +14,32 @@
 		respond /_edge/health "ok" 200
 		respond /watch_presence* 404
 
+		handle /_meet/* {
+			@companion header Origin tauri://localhost
+			header @companion {
+				Access-Control-Allow-Origin tauri://localhost
+				Access-Control-Allow-Methods "GET, POST, OPTIONS"
+				Access-Control-Allow-Headers Content-Type
+				+Vary Origin
+			}
+			@companionPreflight {
+				method OPTIONS
+				header Origin tauri://localhost
+			}
+			respond @companionPreflight "" 204
+			request_body {
+				max_size 512
+			}
+			reverse_proxy 127.0.0.1:18081 {
+				header_up X-Meet-Client {remote_host}
+			}
+		}
+
 		@portal path / /r/* /_watch/*
 		handle @portal {
 			root * /srv/watch
 			header {
-				Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; frame-src 'self' https://gowo.io https://www.gowo.io https://gowo.tv https://www.gowo.tv; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+				Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 				Permissions-Policy "camera=(self), microphone=(self), display-capture=(self)"
 				Cache-Control "no-cache"
 			}

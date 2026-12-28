@@ -36,32 +36,16 @@ main { flex: 1; position: relative; display: flex; flex-direction: column; }
   max-width: 39rem;
 }
 #layout { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); }
-#layout:has(#panel:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(20rem, 1.2fr); }
 #conference { display: grid; min-height: 14rem; }
-#conference iframe, #player iframe { width: 100%; height: 100%; border: 0; }
-#panel {
-  display: flex;
-  flex-direction: column;
-  gap: .75rem;
-  padding: .85rem;
-  background: #1b2130;
-  overflow: auto;
-}
-.panel-heading, .share-row, .links {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .55rem;
-}
-.panel-heading { justify-content: space-between; }
-.panel-heading h2 { font-size: 1.15rem; margin: 0; }
-#share label { display: block; margin-bottom: .35rem; }
-#share input { flex: 1; min-width: 11rem; }
-#panel p { margin: 0; }
-#player:not(:empty) { flex: 1; min-height: 18rem; }
+#conference iframe { width: 100%; height: 100%; border: 0; }
 .notice { position: absolute; top: .5rem; right: .75rem; background: #222b42; padding: .65rem; }
 @media (max-width: 700px) {
-  #layout:has(#panel:not([hidden])) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(14rem, 34dvh) minmax(0, 1fr); }
-  #player:not(:empty) { min-height: 15rem; }
   .top button { font-size: .85rem; }
 }
+
+
+#meet-access { display: grid; gap: .55rem; width: min(22rem, 76vw); }
+#meet-access input { margin-bottom: .35rem; }
+#meet-access button { margin-top: .35rem; }
+#meet-access button:disabled { opacity: .5; cursor: default; }
+#meet-status { color: #b8bfd1; }

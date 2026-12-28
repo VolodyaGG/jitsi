@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MeetInApp</title>
+  <link rel="stylesheet" href="meet-launcher.css">
+  <script defer src="meet-launcher.js"></script>
+</head>
+<body>
+  <main>
+    <section id="welcome" class="card" hidden>
+      <h1>MeetInApp</h1>
+      <form id="meet-access">
+        <label for="meet-nick">Ник в Telegram</label>
+        <input id="meet-nick" name="username" autocomplete="username" maxlength="33" placeholder="@username" required>
+        <label for="meet-word">Кодовое слово</label>
+        <input id="meet-word" name="word" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" minlength="8" maxlength="96" required>
+        <button id="create" type="submit" disabled>Создать видеосессию</button>
+      </form>
+      <p id="meet-status" role="status">Введите ник и кодовое слово, чтобы запустить звонок.</p>
+      <a href="https://meet.yaposo.su/r/MeetInApp">Войти в MeetInApp</a>
+    </section>
+  </main>
+</body>
+</html>

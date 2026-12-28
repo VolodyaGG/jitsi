@@ -8,5 +8,5 @@ RUN npm run build
 
 FROM caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
 COPY web/index.html /srv/watch/index.html
-COPY web/style.css /srv/watch/_watch/style.css
+COPY web/style.css web/meet-launcher.js /srv/watch/_watch/
 COPY --from=build /app/dist/ /srv/watch/_watch/

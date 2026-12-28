@@ -1,0 +1,4 @@
+@import url("meet-shared.css");
+
+/* CSS masking keeps native macOS password-input restrictions off this field. */
+#meet-word { -webkit-text-security: disc; }
