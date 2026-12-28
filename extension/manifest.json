@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Jitsi поверх Gowo",
-  "version": "0.2.0",
-  "description": "Прозрачная сетка участников своего звонка поверх Gowo.",
+  "version": "0.3.0",
+  "description": "Звонок Jitsi или прозрачная сетка участников на вкладке Gowo.",
   "permissions": ["storage"],
   "host_permissions": [
     "https://meet.yaposo.su/*",
@@ -21,7 +21,7 @@
         "https://gowo.io/*", "https://www.gowo.io/*",
         "https://gowo.tv/*", "https://www.gowo.tv/*"
       ],
-      "js": ["peer.js", "overlay.js"]
+      "js": ["peer.js", "overlay.js", "call.js"]
     }
   ]
 }

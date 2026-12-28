@@ -5,13 +5,19 @@ const gowoOrigins = new Set([
 const fromMeeting = new Set(["offer", "roster", "meeting-ended"]);
 let operations = Promise.resolve();
 
-function isMeeting(url) {
+function roomName(url) {
   try {
-    const { origin, pathname } = new URL(url);
-    return origin === meetingOrigin && /^\/r\/[A-Za-z0-9][A-Za-z0-9-]{0,63}\/?$/.test(pathname);
+    const { origin, pathname, username, password } = new URL(url);
+    if (origin === meetingOrigin && !username && !password) {
+      return /^\/r\/([A-Za-z0-9][A-Za-z0-9-]{0,63})\/?$/.exec(pathname)?.[1];
+    }
   } catch {
-    return false;
+    return undefined;
   }
+}
+
+function isMeeting(url) {
+  return Boolean(roomName(url));
 }
 
 function isGowo(url) {
@@ -55,7 +61,7 @@ async function getChoices() {
     enabled: session?.gowo === active?.id,
     meetings: tabs.filter(tab => isMeeting(tab.url)).map(tab => ({
       id: tab.id,
-      title: new URL(tab.url).pathname.replace(/^\/r\//, "").replace(/\/$/, ""),
+      title: roomName(tab.url),
     })),
   };
 }
@@ -80,8 +86,23 @@ async function activate(meetingId, gowoId) {
 async function fromPopup(message) {
   if (message.type === "grid-choices") return getChoices();
   if (message.type === "grid-enable") return activate(message.meeting, message.gowo);
+  if (message.type === "grid-call-join") return openCall(message.gowo, message.url);
   if (message.type === "grid-disable") await end(await currentSession());
   return { enabled: false };
+}
+
+async function openCall(tabId, url) {
+  const room = roomName(url);
+  if (!room) return { error: "Вставь ссылку на встречу meet.yaposo.su/r/… из Telegram." };
+  const tab = await chrome.tabs.get(tabId);
+  if (!isGowo(tab.url)) return { error: "Сначала открой вкладку Gowo." };
+  const session = await currentSession();
+  if (session?.gowo === tabId) await end(session);
+  try {
+    return await deliver(tabId, { type: "grid-call-open", room });
+  } catch {
+    return { error: "Обнови вкладку Gowo и попробуй снова." };
+  }
 }
 
 async function relay(message, sender) {

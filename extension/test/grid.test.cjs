@@ -41,11 +41,25 @@ const playerPage = `
   <style>html,html:fullscreen {background:#16464a}</style>
   <button onclick="document.documentElement.requestFullscreen()">Во весь экран</button>
 `;
+const embeddedMeeting = `
+  <button id="devices">Проверить камеру и микрофон</button>
+  <script>
+    document.getElementById("devices").addEventListener("click", async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+        document.body.dataset.devices = stream.getTracks().map(track => track.kind).sort().join(",");
+        stream.getTracks().forEach(track => track.stop());
+      } catch (error) {
+        document.body.dataset.devices = error.name;
+      }
+    });
+  </script>
+`;
 
-async function shadowRoot(cdp) {
+async function shadowRoot(cdp, tag = "JITSI-GOWO-GRID") {
   const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true });
   function findHost(node) {
-    if (node.nodeName === "JITSI-GOWO-GRID") return node;
+    if (node.nodeName === tag) return node;
     for (const child of node.children || []) {
       const match = findHost(child);
       if (match) return match;
@@ -76,8 +90,8 @@ async function readGrid(cdp) {
   return result;
 }
 
-async function controlCenter(cdp, selector) {
-  const shadow = await shadowRoot(cdp);
+async function controlCenter(cdp, selector, tag) {
+  const shadow = await shadowRoot(cdp, tag);
   const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: shadow.nodeId, selector });
   const { model } = await cdp.send("DOM.getBoxModel", { nodeId });
   return { x: (model.content[0] + model.content[4]) / 2, y: (model.content[1] + model.content[5]) / 2 };
@@ -95,13 +109,18 @@ async function until(read, ok) {
 test("shares a camera and an avatar locally in a transparent overlay", { timeout: 50000 }, async t => {
   const context = await chromium.launchPersistentContext("", {
     channel: "chromium",
-    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+    args: [
+      `--disable-extensions-except=${extension}`, `--load-extension=${extension}`,
+      "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
+    ],
   });
   t.after(() => context.close());
-  await context.route("https://meet.yaposo.su/**", route => route.fulfill({
-    contentType: "text/html; charset=utf-8",
-    body: new URL(route.request().url()).pathname === "/test-conference" ? jitsiConference : jitsiPage,
-  }));
+  await context.route("https://meet.yaposo.su/**", route => {
+    const url = new URL(route.request().url());
+    const body = url.pathname === "/test-conference" ? jitsiConference
+      : url.pathname === "/test" ? embeddedMeeting : jitsiPage;
+    return route.fulfill({ contentType: "text/html; charset=utf-8", body });
+  });
   await context.route("https://gowo.io/**", route => route.fulfill({
     contentType: "text/html; charset=utf-8", body: gowoPage,
   }));
@@ -169,4 +188,29 @@ test("shares a camera and an avatar locally in a transparent overlay", { timeout
 
   await meeting.close();
   await overlay.waitFor({ state: "detached" });
+
+  const joined = await worker.evaluate(async ({ jitsiUrl, gowoUrl }) => {
+    const [destination] = await chrome.tabs.query({ url: gowoUrl });
+    const invalid = await openCall(destination.id, "https://example.test/r/test");
+    const opened = await openCall(destination.id, jitsiUrl);
+    return { rejectedForeignOrigin: Boolean(invalid.error), ...opened };
+  }, { jitsiUrl, gowoUrl });
+  assert.deepEqual(joined, { rejectedForeignOrigin: true, opened: true });
+  const call = gowo.locator("jitsi-gowo-call");
+  await call.waitFor();
+  assert.equal(gowo.url(), gowoUrl);
+  const frame = await until(() => gowo.frames().find(item => item.url().startsWith("https://meet.yaposo.su/test#")), Boolean);
+  assert.ok(frame, "the native Jitsi page loads from the separate Jitsi origin");
+  await frame.locator("#devices").click();
+  await frame.waitForFunction(() => document.body.dataset.devices);
+  assert.equal(await frame.locator("body").getAttribute("data-devices"), "audio,video");
+
+  const toggle = await controlCenter(cdp, ".toggle", "JITSI-GOWO-CALL");
+  await gowo.mouse.click(toggle.x, toggle.y);
+  assert.equal(await call.getAttribute("data-collapsed"), "");
+  assert.ok(gowo.frames().includes(frame), "minimizing keeps the conference frame loaded");
+  const close = await controlCenter(cdp, ".close", "JITSI-GOWO-CALL");
+  await gowo.mouse.click(close.x, close.y);
+  await call.waitFor({ state: "detached" });
+  assert.ok(frame.isDetached(), "closing tears down the conference iframe");
 });

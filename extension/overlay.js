@@ -243,7 +243,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message.type === "grid-open") {
     startOverlay(message.id);
     respond({});
-  } else if (gridOverlay?.id === message.id) {
+  } else if (gridOverlay && gridOverlay.id === message.id) {
     const session = gridOverlay;
     if (message.type === "grid-close") stopOverlay();
     if (message.type === "grid-signal") {
